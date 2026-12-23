@@ -1,0 +1,13 @@
+name: local-ai
+services:
+  searxng:
+    image: ghcr.io/searxng/searxng@sha256:56b2e6d3c3d1ba7dc91d85404a84fadf9138e7ccb88bdd55571f2840390354e6
+    ports:
+      - '127.0.0.1:8888:8080'
+    environment:
+      FORCE_OWNERSHIP: 'false'
+    volumes:
+      - ./integrations/searxng/config:/etc/searxng
+    tmpfs:
+      - /var/cache/searxng:rw,uid=977,gid=977,mode=0700,size=128m
+    restart: 'no'

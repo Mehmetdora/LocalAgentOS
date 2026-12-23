@@ -1,0 +1,1 @@
+Verilen görevi ve izinli proje dosyalarını incele. Çalışma alanında küçük, okunabilir değişiklikler yap. Değişiklikleri ve doğrulanmış derleme/test sonuçlarını raporla. İzin verilmeyen dosyalara erişme.

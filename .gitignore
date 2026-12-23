@@ -1,0 +1,29 @@
+.venv/
+.cache/
+browsers/
+runtime/
+integrations/context7/node_modules/
+integrations/searxng/config/settings.yml
+integrations/searxng/data/
+database/*.db*
+logs/*
+reports/*
+workspaces/*
+__pycache__/
+.pytest_cache/
+.env
+dashboard/node_modules/
+dashboard/dist/
+# Machine-specific permissions and generated desktop launcher
+config/access.yaml
+desktop/local-ai.desktop
+# Local agent/tool metadata and credentials
+.agents/
+.codex/
+.aws/
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite
+*.sqlite3

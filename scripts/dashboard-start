@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname -- "$0")/env.sh"
+cd "$LOCAL_AI_ROOT"
+if [[ ! -f dashboard/dist/index.html ]]; then npm run build --prefix dashboard; fi
+exec "$LOCAL_AI_ROOT/.venv/bin/python" -m uvicorn core.api:app --host 127.0.0.1 --port "${LOCAL_AI_PORT:-8765}"

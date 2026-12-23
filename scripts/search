@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname -- "$0")/env.sh"
+if [[ $# -eq 0 ]]; then
+  echo 'Kullanım: scripts/search ARAMA' >&2
+  exit 2
+fi
+exec "$LOCAL_AI_ROOT/.venv/bin/python" -c 'import httpx,json,sys; r=httpx.get("http://127.0.0.1:8888/search",params={"q":" ".join(sys.argv[1:]),"format":"json"},timeout=30); r.raise_for_status(); print(json.dumps(r.json()["results"],ensure_ascii=False,indent=2))' "$@"

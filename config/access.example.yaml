@@ -1,0 +1,6 @@
+# Copy to access.yaml if desired, or configure grants in the dashboard.
+# Grant only the specific directories and operations needed on your computer.
+host_grants: []
+project_grants: []
+auto_sandbox_read_commands: true
+auto_sandbox_commands: []

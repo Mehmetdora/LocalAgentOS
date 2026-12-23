@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname -- "$0")/env.sh"
+export XDG_DATA_HOME="$LOCAL_AI_ROOT/runtime/opencode/data"
+export XDG_CACHE_HOME="$LOCAL_AI_ROOT/runtime/opencode/cache"
+export XDG_CONFIG_HOME="$LOCAL_AI_ROOT/runtime/opencode/config"
+export XDG_STATE_HOME="$LOCAL_AI_ROOT/runtime/opencode/state"
+export OPENCODE_CONFIG="$LOCAL_AI_ROOT/integrations/opencode/opencode.json"
+mkdir -p "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME"
+mkdir -p "$XDG_CONFIG_HOME/opencode"
+ln -sfn "$OPENCODE_CONFIG" "$XDG_CONFIG_HOME/opencode/opencode.json"
+exec opencode "$@"

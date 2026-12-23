@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname -- "$0")/env.sh"
+cd "$LOCAL_AI_ROOT"
+url=http://127.0.0.1:8765
+mkdir -p runtime/desktop-profile logs
+log="$LOCAL_AI_ROOT/logs/desktop-launch.log"
+exec 9>"$LOCAL_AI_ROOT/runtime/desktop-lifecycle.lock"
+# Dock clicks and repeated launches must not create independent shutdown owners.
+flock -n 9 || exit 0
+error_dialog() {
+  local message="$1"
+  printf '%s\n' "$message" >&2
+  if command -v zenity >/dev/null 2>&1; then
+    zenity --error --title='Local AI' --text="$message" --width=420 || true
+  fi
+}
+ollama_service() {
+  local action="$1"
+  local args=("$action" ollama.service)
+  if [[ "$action" == start ]] && systemctl is-active --quiet ollama.service; then return 0; fi
+  if [[ "$action" == stop ]]; then
+    if systemctl is-enabled --quiet ollama.service; then
+      # The desktop app is now the lifecycle owner rather than boot autostart.
+      args=(disable --now ollama.service)
+    elif ! systemctl is-active --quiet ollama.service; then
+      return 0
+    fi
+  fi
+  # Use the system's existing policy; if needed Polkit asks the desktop user.
+  if systemctl --no-ask-password "${args[@]}" >>"$log" 2>&1; then return 0; fi
+  # systemctl itself can use the graphical desktop authentication agent.
+  timeout 90s systemctl "${args[@]}" >>"$log" 2>&1
+}
+release_models() {
+  # Only a fallback if authorization to stop the server was declined.
+  "$LOCAL_AI_ROOT/.venv/bin/python" - <<'PY' >>"$log" 2>&1
+import httpx
+from core.settings import snapshot
+try:
+    config = snapshot()
+    base = config['ollama']['base_url']
+    names = set(config['roles'].values())
+    with httpx.Client(timeout=5, trust_env=False) as client:
+        response = client.get(base + '/api/ps')
+        response.raise_for_status()
+        for item in response.json().get('models', []):
+            name = item.get('name') or item.get('model')
+            if name in names:
+                client.post(base + '/api/generate', json={'model':name,'keep_alive':0,'stream':False}).raise_for_status()
+except (OSError, ValueError, httpx.HTTPError) as exc:
+    print('Model memory cleanup:', exc)
+PY
+}
+cleanup() {
+  trap - EXIT INT TERM HUP
+  set +e
+  printf '\n[%s] Local AI kapanıyor\n' "$(date -Iseconds)" >>"$log"
+  local failures=()
+  if systemctl --user is-active --quiet local-ai-dashboard.service; then
+    "$LOCAL_AI_ROOT/scripts/dashboard-control" stop >>"$log" 2>&1 || failures+=('Python worker')
+  fi
+  # Stop only this project's search container; the system Docker daemon may be shared.
+  if command -v docker >/dev/null 2>&1; then
+    docker compose -f "$LOCAL_AI_ROOT/compose.yaml" stop searxng >>"$log" 2>&1 || failures+=('SearXNG')
+  fi
+  if ! ollama_service stop; then
+    release_models
+    failures+=('Ollama (yönetici onayı gerekli)')
+  fi
+  if ((${#failures[@]})); then
+    error_dialog "Bazı servisler durdurulamadı: ${failures[*]}. Ayrıntılar: $log"
+  else
+    printf '[%s] Worker, SearXNG ve Ollama durduruldu.\n' "$(date -Iseconds)" >>"$log"
+  fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+if ! ollama_service start; then
+  error_dialog 'Ollama sistem servisi başlatılamadı. Yönetici onayını kontrol et.'
+  exit 1
+fi
+if ! "$LOCAL_AI_ROOT/scripts/dashboard-control" start >>"$log" 2>&1; then
+  if ! systemctl --user is-active --quiet local-ai-dashboard.service; then
+    error_dialog "Local AI servisi başlatılamadı. Ayrıntılar: $log"
+    exit 1
+  fi
+fi
+if ! "$LOCAL_AI_ROOT/.venv/bin/python" - "$url" <<'PY'
+import json
+import sys
+import time
+import urllib.request
+
+url = sys.argv[1] + '/api/settings/schema'
+for _ in range(60):
+    try:
+        with urllib.request.urlopen(url, timeout=1) as response:
+            data = json.load(response)
+        if response.status == 200 and 'orchestration' in data and 'ollama' in data:
+            sys.exit(0)
+    except (OSError, ValueError):
+        pass
+    time.sleep(.5)
+sys.exit(1)
+PY
+then
+  error_dialog "Local AI paneli yanıt vermiyor. Servis durumunu scripts/dashboard-control status ile kontrol edebilirsin."
+  exit 1
+fi
+if command -v google-chrome >/dev/null 2>&1; then
+  browser=$(command -v google-chrome)
+elif command -v chromium >/dev/null 2>&1; then
+  browser=$(command -v chromium)
+else
+  browser=$(find "$LOCAL_AI_ROOT/browsers" -path '*/chrome-linux64/chrome' -type f -executable -print -quit)
+fi
+if [[ -z "$browser" ]]; then
+  error_dialog 'Chrome veya Chromium bulunamadı. Yerel tarayıcı kurulumu gerekli.'
+  exit 1
+fi
+window_flags=()
+if [[ -n "${DISPLAY:-}" ]]; then window_flags+=(--ozone-platform=x11); fi
+# Keep the launcher alive for the app lifetime. Do not keep profile background apps alive.
+"$browser" --app="$url" --class=local-ai --name=local-ai "${window_flags[@]}" \
+  --user-data-dir="$LOCAL_AI_ROOT/runtime/desktop-profile" \
+  --no-first-run --no-default-browser-check --disable-background-mode --window-size=1440,900 >>"$log" 2>&1 9>&- &
+browser_pid=$!
+# On GNOME/XWayland, also detect the last app window being closed, even if Chrome
+# leaves a profile process alive. Only the dedicated Local AI process is stopped.
+if [[ -n "${DISPLAY:-}" ]] && command -v xprop >/dev/null 2>&1; then
+  seen_window=0
+  absent=0
+  while kill -0 "$browser_pid" 2>/dev/null; do
+    found=0
+    windows=$(xprop -root _NET_CLIENT_LIST 2>/dev/null || true)
+    for wid in $(printf '%s' "$windows" | grep -oE '0x[0-9a-fA-F]+' || true); do
+      if xprop -id "$wid" WM_CLASS 2>/dev/null | grep -q '"local-ai"'; then found=1; break; fi
+    done
+    if ((found)); then seen_window=1; absent=0
+    elif ((seen_window)); then
+      absent=$((absent+1))
+      if ((absent>=3)); then kill -TERM "$browser_pid" 2>/dev/null || true; break; fi
+    fi
+    sleep 1
+  done
+fi
+wait "$browser_pid" || true

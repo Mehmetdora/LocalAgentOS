@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname -- "$0")/env.sh"
+entry="$LOCAL_AI_ROOT/desktop/local-ai.desktop"
+# Write an absolute executable path; desktop entries do not expand shell variables.
+cat > "$entry" <<DESKTOP
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Local AI
+GenericName=Yerel Yapay Zekâ Asistanı
+Comment=Yerel modelleri, ajanları ve görevleri yönet
+Exec="$LOCAL_AI_ROOT/scripts/desktop-launch"
+Icon=$LOCAL_AI_ROOT/desktop/local-ai.svg
+Terminal=false
+Categories=Utility;
+StartupNotify=true
+StartupWMClass=local-ai
+Keywords=AI;Ollama;Agents;Dashboard;Yapay Zekâ;
+DESKTOP
+if command -v desktop-file-validate >/dev/null 2>&1; then desktop-file-validate "$entry"; fi
+applications_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$applications_dir"
+install -m 644 "$entry" "$applications_dir/local-ai.desktop"
+if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$applications_dir"; fi
+[[ -f "$applications_dir/local-ai.desktop" ]]
+echo 'Local AI Ubuntu uygulama menüsüne eklendi.'

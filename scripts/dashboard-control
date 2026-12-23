@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname -- "$0")/env.sh"
+unit=local-ai-dashboard.service
+case "${1:-status}" in
+  start)
+    if systemctl --user is-active --quiet "$unit"; then
+      echo 'Panel zaten çalışıyor: http://127.0.0.1:8765'
+      exit 0
+    fi
+    systemd-run --user --unit="$unit" --collect \
+      --description='Local AI Dashboard and agent worker' \
+      --property=Restart=on-failure --property=RestartSec=3 \
+      --property="WorkingDirectory=$LOCAL_AI_ROOT" \
+      --setenv="PATH=$PATH" --setenv=LOCAL_AI_PORT=8765 \
+      "$LOCAL_AI_ROOT/scripts/dashboard-start"
+    echo 'Panel: http://127.0.0.1:8765'
+    ;;
+  stop) systemctl --user stop "$unit" ;;
+  restart) "$0" stop; "$0" start ;;
+  status) systemctl --user status "$unit" --no-pager ;;
+  logs) journalctl --user -u "$unit" -f ;;
+  *) echo 'Kullanım: scripts/dashboard-control {start|stop|restart|status|logs}' >&2; exit 2 ;;
+esac

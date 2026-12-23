@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname -- "$0")/env.sh"
+if [[ $# -lt 3 ]]; then
+  echo 'Kullanım: scripts/sandbox-run WORKSPACE IMAGE COMMAND [ARG...]' >&2
+  exit 2
+fi
+workspace=$(realpath -e -- "$LOCAL_AI_ROOT/workspaces/$1")
+case "$workspace" in
+  "$LOCAL_AI_ROOT/workspaces/"*) ;;
+  *) echo 'Workspace workspaces/ altında olmalı.' >&2; exit 2 ;;
+esac
+[[ -d "$workspace" ]] || exit 2
+image=$2
+shift 2
+exec docker run --rm --pull=never --network=none --read-only --init \
+  --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=128 \
+  --memory=2g --cpus=2 --user "$(id -u):$(id -g)" \
+  --tmpfs /tmp:rw,nosuid,nodev,size=256m --env HOME=/tmp \
+  --mount "type=bind,source=$workspace,target=/workspace" --workdir /workspace \
+  "$image" "$@"

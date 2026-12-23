@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname -- "$0")/env.sh"
+exec "$LOCAL_AI_ROOT/.venv/bin/python" "$LOCAL_AI_ROOT/scripts/doctor.py" "$@"

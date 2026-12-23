@@ -1,0 +1,34 @@
+ollama:
+  base_url: http://127.0.0.1:11434
+  num_ctx: 8192
+  keep_alive: 300
+  max_parallel: 1
+  request_timeout_seconds: 900
+  num_predict: 2048
+  unload_on_switch: true
+  unload_on_idle: false
+  temperature: 0.2
+  top_p: 0.9
+  top_k: 40
+  repeat_penalty: 1.1
+  seed: null
+  supervisor_num_predict: 1400
+  stream_update_seconds: 0.6
+  connect_timeout_seconds: 10
+  switch_timeout_seconds: 90
+  supervisor_thinking: auto
+  worker_thinking: 'off'
+  memory_fallback: true
+  min_fallback_context: 2048
+  max_context_reductions: 2
+roles:
+  supervisor: mimo-v2.6:9b
+  coder: mimo-v2.6:9b
+  researcher: mimo-v2.6:9b
+  tester: mimo-v2.6:9b
+  reviewer: mimo-v2.6:9b
+candidates:
+  coder: qwen2.5-coder:7b
+  researcher: qwen3:4b
+  tester: qwen2.5-coder:3b
+  reviewer: qwen2.5-coder:3b
